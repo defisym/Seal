@@ -6,14 +6,12 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
-import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.util.PreferenceUtil
-import com.junkfood.seal.util.makeToast
+import com.junkfood.seal.util.DownloadUtil
+import com.junkfood.seal.util.ToastUtil
 import com.junkfood.seal.util.sharedLinks
-import org.koin.androidx.viewmodel.ext.android.viewModel
 
 class QuickDownloadActivity : ComponentActivity() {
-    private val viewModel: DownloadDialogViewModel by viewModel()
     private val storagePermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) download()
@@ -41,15 +39,17 @@ class QuickDownloadActivity : ComponentActivity() {
             !PreferenceUtil.isNetworkAvailableForDownload() ->
                 closeWithMessage(R.string.download_disabled_with_cellular)
             else -> {
-                App.startService()
-                viewModel.downloadAutomatically(links)
-                closeWithMessage(R.string.task_added)
+                val preferences = DownloadUtil.DownloadPreferences(
+                    extractAudio = false, downloadPlaylist = false, automaticFormat = true
+                )
+                links.forEach { Downloader.quickDownload(it, preferences) }
+                finish()
             }
         }
     }
 
     private fun closeWithMessage(message: Int) {
-        makeToast(message)
+        ToastUtil.makeToast(message)
         finish()
     }
 }

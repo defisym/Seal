@@ -19,7 +19,7 @@ internal fun Intent.sharedLinks(): List<String> {
         }
     }
     return candidates.filterNotNull()
-        .flatMap { findURLsFromString(it).asSequence() }
+        .flatMap { matchUrlFromString(it, isMatchingMultiLink = true).lineSequence() }
         .filter { it.startsWith("https://", true) || it.startsWith("http://", true) }
         .distinct()
         .toList()

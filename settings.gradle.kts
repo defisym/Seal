@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        mavenLocal()
+        maven ("https://jitpack.io")
     }
 }
 rootProject.name = "Seal"

@@ -14,7 +14,7 @@
     <string name="download_start_msg">Scarica «%1$s»</string>
     <string name="fetch_info_error_msg">Impossibile recuperare le informazioni del video</string>
     <string name="task_running">Uno scaricamento è già in esecuzione</string>
-    <string name="paste_msg">Incolla URL</string>
+    <string name="paste_msg">Incolla l\'URL dagli appunti</string>
     <string name="paste_fail_msg">Impossibile confrontare l\'URL negli appunti</string>
     <string name="ytdlp_version">Versione yt-dlp</string>
     <string name="about_page">Versione, commenti, aggiornamento automatico</string>
@@ -93,7 +93,7 @@
     <string name="from">Inizio</string>
     <string name="to">Fine</string>
     <string name="invalid_index_range">Range dell\'indice invalido</string>
-    <string name="playlist_indicator_text">Scaricando playlist (%1$d/%2$d)…</string>
+    <string name="playlist_indicator_text">Scaricando playlist (%1$d/%2$d), clicca per mettere in pausa.</string>
     <string name="channel_description">Notifica il processo di scaricamento e i file scaricati</string>
     <string name="close_never_show_again">Non mostrare più</string>
     <string name="convert_audio">Converti</string>
@@ -139,10 +139,10 @@
     <string name="remove_template_desc">Rimuovere «%1$s» dai modelli dei comandi\?</string>
     <string name="template_selection">Selezione del modello</string>
     <string name="custom_command_template_desc">Modifica e gestisci i modelli di comando</string>
-    <string name="downloading_indicator_text">Download in corso…</string>
+    <string name="downloading_indicator_text">Download in corso</string>
     <string name="task_canceled">Scaricamento annullato</string>
     <string name="status_enqueued">In coda</string>
-    <string name="status_completed">Finito</string>
+    <string name="status_completed">Completato</string>
     <string name="status_downloading">Scaricamento</string>
     <string name="status_canceled">Annullato</string>
     <string name="status_fetching_video_info">Recupero delle informazioni</string>
@@ -153,7 +153,7 @@
     <string name="github_issue">Segnala un problema su GitHub</string>
     <string name="copy_link">Copia il collegamento</string>
     <string name="status_error">Errore</string>
-    <string name="copy_error_report">Copia il rapporto</string>
+    <string name="copy_error_report">Rapporto di errore</string>
     <string name="video_resolution">Risoluzione video</string>
     <string name="video_file_size">Dimensione del file video</string>
     <string name="export_to_clipboard">Esporta negli appunti</string>
@@ -167,9 +167,7 @@
     <string name="aria2_desc">Usa aria2c come downloader esterno</string>
     <string name="check_for_updates">Controlla gli aggiornamenti</string>
     <string name="check_for_updates_desc">Verifica automatica la versione più recente su GitHub</string>
-    <string name="clear_temp_files_info">I file temporanei possono essere utilizzati per riprendere i download annullati. Sei sicuro/a di eliminare tutti questi file?
-\n
-\nPuoi accedere a questi file in %1$s</string>
+    <string name="clear_temp_files_info">I file temporanei possono essere utilizzati per riprendere i download annullati. Sei sicuro/a di eliminare tutti questi file?</string>
     <string name="app_up_to_date">La versione attuale è aggiornata</string>
     <string name="clear_temp_files">Cancella i file temporanei</string>
     <string name="clear_temp_files_desc">Elimina tutti i file temporanei dalla directory temporanea</string>
@@ -369,7 +367,7 @@
     <plurals name="item_count">
         <item quantity="one">%d oggetto</item>
         <item quantity="many">%d oggetti</item>
-        <item quantity="other">%d oggetti</item>
+        <item quantity="other"/>
     </plurals>
     <string name="clear_download_archive">Cancellare l\'archivio dei download?</string>
     <string name="download_archive_error">Il video è stato scaricato con successo. Se questo è stato un comportamento inaspettato, controllare l\'archivio dei download.</string>
@@ -406,41 +404,4 @@
     <string name="every_day">Ogni giorno</string>
     <string name="every_week">Ogni settimana</string>
     <string name="every_month">Ogni mese</string>
-    <string name="all_languages">Tutte le lingue</string>
-    <string name="proceed">Continua</string>
-    <string name="cookies_in_database">%1$d cookie da %2$d siti web in totale</string>
-    <plurals name="video_count">
-        <item quantity="one">%d video</item>
-        <item quantity="many">%d video</item>
-        <item quantity="other">%d video</item>
-    </plurals>
-    <plurals name="audio_count">
-        <item quantity="one">%d audio</item>
-        <item quantity="many">%d audio</item>
-        <item quantity="other">%d audio</item>
-    </plurals>
-    <string name="playlist">Playlist</string>
-    <string name="prefer_placeholder">Preferire %1$s</string>
-    <string name="preset">Preimpostazione</string>
-    <string name="custom_format_selection_desc">Scegli tra i formati, i sottotitoli e le ulteriori personalizzazioni</string>
-    <string name="edit_preset">Modifica preset</string>
-    <string name="preset_format_selection_desc">Scarica automaticamente usando le tue preferenze di formattazione</string>
-    <string name="best_quality_desc">Scarica nel formato migliore</string>
-    <string name="task_added">Attività aggiunta alla coda</string>
-    <string name="remux_container_mkv">Contenitore video Remux</string>
-    <string name="remux_container_mkv_desc">Remux dei video in un contenitore MKV per una migliore compatibilità</string>
-    <string name="status_downloaded">Scaricato</string>
-    <string name="you_ll_find_your_downloads_here">Troverai qui i tuoi download</string>
-    <string name="all">Tutto</string>
-    <string name="select_multiple_link">Seleziona da %1$d link</string>
-    <string name="download_hint">Tocca il pulsante di download o condividi un link video a questa applicazione per avviare il download</string>
-    <string name="download_queue">Scarica coda</string>
-    <string name="show_navigation_drawer">Mostra il cassetto di navigazione</string>
-    <string name="resume">Continuare</string>
-    <string name="delete">Cancellare</string>
-    <string name="media_info">Info media</string>
-    <string name="trouble_shooting">Risoluzione dei problemi</string>
-    <string name="issue_tracker">Tracker dei problemi</string>
-    <string name="trouble_shooting_desc">Correggi gli errori comuni e verifica i problemi noti</string>
-    <string name="issue_tracker_hint">Hai riscontrato un errore? Prima di segnalare un nuovo problema, cerca nel nostro issue tracker. Molti problemi comuni sono già stati affrontati e documentati lì.</string>
 </resources>

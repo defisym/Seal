@@ -7,14 +7,14 @@ import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
-    alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
-    alias(libs.plugins.kotlin.serialization)
-    alias(libs.plugins.ksp)
-    alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.room)
-    alias(libs.plugins.ktfmt.gradle)
+    id("com.android.application")
+    id("kotlin-android")
+    id("com.google.devtools.ksp")
+    kotlin("kapt")
+    id("org.jetbrains.kotlin.android")
+    kotlin("plugin.serialization")
 }
+apply(plugin = "dagger.hilt.android.plugin")
 
 abstract class BundleYtDlp : DefaultTask() {
     @get:Input abstract val version: Property<String>
@@ -51,6 +51,49 @@ androidComponents.onVariants { variant ->
     variant.sources.res?.addGeneratedSourceDirectory(bundleYtDlp, BundleYtDlp::resources)
 }
 
+sealed class Version(
+    open val versionMajor: Int,
+    val versionMinor: Int,
+    val versionPatch: Int,
+    val versionBuild: Int = 0
+) {
+    abstract fun toVersionName(): String
+    class Alpha(versionMajor: Int, versionMinor: Int, versionPatch: Int, versionBuild: Int) :
+        Version(versionMajor, versionMinor, versionPatch, versionBuild) {
+        override fun toVersionName(): String =
+            "${versionMajor}.${versionMinor}.${versionPatch}-alpha.$versionBuild"
+    }
+
+    class Beta(versionMajor: Int, versionMinor: Int, versionPatch: Int, versionBuild: Int) :
+        Version(versionMajor, versionMinor, versionPatch, versionBuild) {
+        override fun toVersionName(): String =
+            "${versionMajor}.${versionMinor}.${versionPatch}-beta.$versionBuild"
+    }
+
+    class Stable(versionMajor: Int, versionMinor: Int, versionPatch: Int) :
+        Version(versionMajor, versionMinor, versionPatch) {
+        override fun toVersionName(): String =
+            "${versionMajor}.${versionMinor}.${versionPatch}"
+    }
+
+    class ReleaseCandidate(
+        versionMajor: Int,
+        versionMinor: Int,
+        versionPatch: Int,
+        versionBuild: Int
+    ) :
+        Version(versionMajor, versionMinor, versionPatch, versionBuild) {
+        override fun toVersionName(): String =
+            "${versionMajor}.${versionMinor}.${versionPatch}-rc.$versionBuild"
+    }
+}
+
+val currentVersion: Version = Version.Stable(
+    versionMajor = 1,
+    versionMinor = 13,
+    versionPatch = 1,
+)
+
 val keystorePropertiesFile: File = rootProject.file("keystore.properties")
 
 val splitApks = !project.hasProperty("noSplits")
@@ -59,34 +102,18 @@ val abiFilterList = (properties["ABI_FILTERS"] as String).split(';')
 
 val denoRuntimeDir = providers.gradleProperty("denoRuntimeDir").orNull
 if (denoRuntimeDir != null) {
-    require(!splitApks && abiFilterList == listOf("arm64-v8a")) {
-        "The Deno test build requires -PnoSplits -PABI_FILTERS=arm64-v8a"
-    }
-    require(rootProject.file(denoRuntimeDir).resolve("arm64-v8a/libdeno.so").isFile) {
-        "denoRuntimeDir must contain arm64-v8a/libdeno.so"
-    }
-    androidComponents.beforeVariants { variant ->
-        variant.enable = variant.productFlavors.any { it.second == "generic" }
-    }
+    require(!splitApks && abiFilterList == listOf("arm64-v8a"))
+    require(rootProject.file(denoRuntimeDir).resolve("arm64-v8a/libdeno.so").isFile)
 }
 
-val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
-
-val baseVersionName = currentVersion.name
-val currentVersionCode = currentVersion.code.toInt()
 
 android {
-    compileSdk = 35
-
-    if (denoRuntimeDir != null) {
-        sourceSets.getByName("main").jniLibs.srcDir(rootProject.file(denoRuntimeDir))
-    }
-
     if (keystorePropertiesFile.exists()) {
         val keystoreProperties = Properties()
         keystoreProperties.load(FileInputStream(keystorePropertiesFile))
         signingConfigs {
-            create("githubPublish") {
+            getByName("debug")
+            {
                 keyAlias = keystoreProperties["keyAlias"].toString()
                 keyPassword = keystoreProperties["keyPassword"].toString()
                 storeFile = file(keystoreProperties["storeFile"]!!)
@@ -95,20 +122,20 @@ android {
         }
     }
 
-    buildFeatures { buildConfig = true }
+    compileSdk = 34
+    if (denoRuntimeDir != null) {
+        sourceSets.getByName("main").jniLibs.srcDir(rootProject.file(denoRuntimeDir))
+    }
+
+
 
     defaultConfig {
         applicationId = "com.junkfood.seal"
+        minSdk = 21
+        targetSdk = 34
+        versionCode = if (denoRuntimeDir == null) 11310 else 200_000_160
         buildConfigField("boolean", "BUNDLED_DENO", (denoRuntimeDir != null).toString())
         buildConfigField("String", "BUNDLED_YT_DLP_VERSION", "\"$bundledYtDlpVersion\"")
-        minSdk = 24
-        targetSdk = 35
-        versionCode = 200_000_150
-        check(versionCode == currentVersionCode)
-
-        versionName = baseVersionName
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        vectorDrawables { useSupportLibrary = true }
 
         if (splitApks) {
             splits {
@@ -119,22 +146,36 @@ android {
                     isUniversalApk = true
                 }
             }
-        } else {
-            ndk { abiFilters.addAll(abiFilterList) }
+        }
+
+        versionName = currentVersion.toVersionName().run {
+            if (denoRuntimeDir != null) "$this-deno"
+            else if (!splitApks) "$this-(F-Droid)"
+            else this
+        }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        vectorDrawables {
+            useSupportLibrary = true
+        }
+        ksp {
+            arg(RoomSchemaArgProvider(File(projectDir, "schemas")))
+            arg("room.incremental", "true")
+        }
+        if (!splitApks) {
+            ndk {
+                abiFilters.addAll(abiFilterList)
+            }
         }
     }
-
-    room { schemaDirectory("$projectDir/schemas") }
-    ksp { arg("room.incremental", "true") }
+    val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
 
     androidComponents {
         onVariants { variant ->
+
             variant.outputs.forEach { output ->
                 val name =
                     if (splitApks) {
-                        output.filters
-                            .find { it.filterType == FilterConfiguration.FilterType.ABI }
-                            ?.identifier
+                        output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
                     } else {
                         abiFilterList.firstOrNull()
                     }
@@ -144,6 +185,7 @@ android {
                 if (baseAbiCode != null) {
                     output.versionCode.set(baseAbiCode + (output.versionCode.get() ?: 0))
                 }
+
             }
         }
     }
@@ -152,106 +194,133 @@ android {
         release {
             if (denoRuntimeDir != null) {
                 applicationIdSuffix = ".deno.release"
-                versionNameSuffix = "-deno"
                 resValue("string", "app_name", "Seal Deno")
             }
             isMinifyEnabled = true
-            isShrinkResources = true
             proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
+                getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
             )
             if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("githubPublish")
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
         debug {
             if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("githubPublish")
+                signingConfig = signingConfigs.getByName("debug")
             }
-            applicationIdSuffix = if (denoRuntimeDir != null) ".deno" else ".debug"
-            versionNameSuffix = if (denoRuntimeDir != null) "-deno" else "-debug"
-            resValue("string", "app_name", if (denoRuntimeDir != null) "Seal Deno" else "Seal Debug")
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            resValue("string", "app_name", "Seal Debug")
         }
     }
 
-    flavorDimensions += "publishChannel"
-
-    productFlavors {
-        create("generic") {
-            dimension = "publishChannel"
-            isDefault = true
-        }
-
-        create("githubPreview") {
-            dimension = "publishChannel"
-            applicationIdSuffix = ".preview"
-            resValue("string", "app_name", "Seal Preview")
-        }
-
-        create("fdroid") {
-            dimension = "publishChannel"
-            versionName = "$baseVersionName-(F-Droid)"
-        }
+    buildFeatures {
+        compose = true
+        buildConfig = true
     }
 
-    lint { disable.addAll(listOf("MissingTranslation", "ExtraTranslation", "MissingQuantity")) }
+    lint {
+        disable.addAll(listOf("MissingTranslation", "ExtraTranslation", "MissingQuantity"))
+    }
 
     applicationVariants.all {
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
                 if (denoRuntimeDir != null && buildType.name == "release")
-                    "Seal-${defaultConfig.versionName}-Deno-arm64-unsigned.apk"
-                else if (denoRuntimeDir != null) "Seal-${defaultConfig.versionName}-Deno-arm64.apk"
+                    "Seal-${currentVersion.toVersionName()}-Deno-arm64-unsigned.apk"
                 else "Seal-${defaultConfig.versionName}-${name}.apk"
         }
     }
 
-    kotlinOptions { freeCompilerArgs = freeCompilerArgs + "-opt-in=kotlin.RequiresOptIn" }
-
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+    kotlinOptions {
+        jvmTarget = "11"
+        freeCompilerArgs = freeCompilerArgs + "-opt-in=kotlin.RequiresOptIn"
+    }
+    composeOptions {
+        kotlinCompilerExtensionVersion = libs.versions.androidxComposeCompiler.get()
+    }
     packaging {
-        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        resources {
+            excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
         jniLibs.useLegacyPackaging = true
     }
-    androidResources { generateLocaleConfig = true }
+    androidResources {
+        generateLocaleConfig = true
+    }
 
     namespace = "com.junkfood.seal"
 }
 
-ktfmt { kotlinLangStyle() }
 
-kotlin { jvmToolchain(21) }
 
 dependencies {
+
     implementation(project(":color"))
 
+    //Core libs for the app
     implementation(libs.bundles.core)
 
+    //Lifecycle support for Jetpack Compose
     implementation(libs.androidx.lifecycle.runtimeCompose)
+    implementation(libs.androidx.lifecycle.viewModelCompose)
 
+    //Material UI, Accompanist...
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.bundles.androidxCompose)
     implementation(libs.bundles.accompanist)
 
+    //Coil (For Jetpack Compose)
     implementation(libs.coil.kt.compose)
 
+    //Serialization
     implementation(libs.kotlinx.serialization.json)
 
-    implementation(libs.koin.android)
-    implementation(libs.koin.compose)
+    //DI (Dependency Injection - Hilt)
+    implementation(libs.androidx.hilt.navigation.compose)
+    kapt(libs.hilt.ext.compiler)
+    implementation(libs.hilt.android)
+    kapt(libs.hilt.compiler)
 
+    //Database powered by Room
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
 
+    // Network requests (OkHttp)
     implementation(libs.okhttp)
 
+    //YoutubeDl for Android (youtubedl-android)
     implementation(libs.bundles.youtubedlAndroid)
 
+    //SVG implementation (AndroidSVG by Caverock)
+    implementation(libs.caverock.androidsvg)
+
+    //MMKV (Ultrafast Key-Value storage)
     implementation(libs.mmkv)
 
+    //Unit testing libraries
     testImplementation(libs.junit4)
     androidTestImplementation(libs.androidx.test.ext)
     androidTestImplementation(libs.androidx.test.espresso.core)
+//  androidTestImplementation(libs.androidx.compose.ui.test)
+
+    //UI debugging library for Jetpack Compose
     implementation(libs.androidx.compose.ui.tooling)
+
+}
+
+class RoomSchemaArgProvider(
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val schemaDir: File
+) : CommandLineArgumentProvider {
+
+    override fun asArguments(): Iterable<String> {
+        return listOf("room.schemaLocation=${schemaDir.path}")
+    }
 }

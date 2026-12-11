@@ -10,7 +10,7 @@
     <string name="download_start_msg">Stahování „%1$s“</string>
     <string name="fetch_info_error_msg">Získávání informací o videu selhalo</string>
     <string name="task_running">Již probíhá jiná stahovací úloha</string>
-    <string name="paste_msg">Vložit adresu</string>
+    <string name="paste_msg">Vložena adresa ze schránky</string>
     <string name="paste_fail_msg">Nepodařilo se najít adresu ve schránce</string>
     <string name="ytdlp_version">Yt-dlp verze</string>
     <string name="delete_info">Odstranit\?</string>
@@ -191,7 +191,7 @@
     <string name="sponsorblock_desc">Odstranit nebo označit sponzorované části videí pomocí API SponsorBlock</string>
     <string name="aria2_desc">Používat aria2c jako externího správce stahování</string>
     <string name="copy_link">Kopírovat odkaz</string>
-    <string name="copy_error_report">Kopírovat hlášení</string>
+    <string name="copy_error_report">Hlášení o chybě</string>
     <string name="video_file_size">Velikost souboru videa</string>
     <string name="high_contrast">Tmavý motiv s vysokým kontrastem</string>
     <string name="format_settings_desc">Formát souboru, kvalita videa, titulky</string>
@@ -378,7 +378,7 @@
     <string name="auto_translated_subtitles">Automaticky přeložené titulky</string>
     <string name="auto_translated_subtitles_msg">Automaticky přeložené titulky pro všechny jazyky budou k dispozici ve Stažených. Tyto titulky mohou být nepřesné a obtížné na porozumění.</string>
     <string name="remember_for_next_download">Zapamatovat pro další stahování</string>
-    <string name="look_and_feel"><![CDATA[Zobrazení a styl]]></string>
+    <string name="look_and_feel">Zobrazení a styl</string>
     <string name="use_previous_selection">Použít předchozí výběr</string>
     <string name="none">Žádný</string>
     <string name="subtitle_language_desc">Jazyk titulků ke stažení ve výběru Auto formátu, oddělené čárkami.</string>
@@ -392,7 +392,7 @@
     <string name="import_backup">Importovat</string>
     <string name="full_backup">Úplná záloha</string>
     <string name="export_download_history_msg">Exportování %1$s z historie stahování. Stažené soubory a preference nebudou zálohovány.</string>
-    <string name="interface_and_interaction"><![CDATA[Rozhraní a interakce]]></string>
+    <string name="interface_and_interaction">Rozhraní a interakce</string>
     <string name="backup_type">Typ zálohy</string>
     <string name="export_to">Exportovat do</string>
     <string name="clipboard">Schránka</string>
@@ -409,41 +409,4 @@
     <string name="every_day">Každý den</string>
     <string name="every_week">Každý týden</string>
     <string name="every_month">Každý měsíc</string>
-    <plurals name="audio_count">
-        <item quantity="one">%d audio</item>
-        <item quantity="few">%d audia</item>
-        <item quantity="other">%d audií</item>
-    </plurals>
-    <string name="task_added">Úloha přidána do fronty</string>
-    <plurals name="video_count">
-        <item quantity="one">%d video</item>
-        <item quantity="few">%d videa</item>
-        <item quantity="other">%d videí</item>
-    </plurals>
-    <string name="playlist">Playlist</string>
-    <string name="all_languages">Všechny jazyky</string>
-    <string name="preset">Předvolba</string>
-    <string name="proceed">Pokračovat</string>
-    <string name="prefer_placeholder">Upřednostnit %1$s</string>
-    <string name="custom_format_selection_desc">Vyberte si z formátů, titulků a dále si přizpůsobte aplikaci</string>
-    <string name="preset_format_selection_desc">Automaticky stáhnout s použitím vašich preferencí formátů</string>
-    <string name="edit_preset">Upravit předvolbu</string>
-    <string name="best_quality_desc">Stáhnout nejlepší dostupný formát</string>
-    <string name="you_ll_find_your_downloads_here">Zde najdete svá stahování</string>
-    <string name="download_hint">Pro spuštění stahování klepněte na tlačítko stahování nebo sdílejte video do této aplikace</string>
-    <string name="status_downloaded">Stažené</string>
-    <string name="all">Vše</string>
-    <string name="select_multiple_link">Vyberte z %1$d odkazů</string>
-    <string name="download_queue">Fronta stahování</string>
-    <string name="show_navigation_drawer">Zobrazit navigační lištu</string>
-    <string name="resume">Pokračovat</string>
-    <string name="delete">Smazat</string>
-    <string name="media_info">Informace o médiu</string>
-    <string name="trouble_shooting">Řešení problémů</string>
-    <string name="issue_tracker">Sledování problémů</string>
-    <string name="trouble_shooting_desc">Opravte běžné chyby a zjistěte známé problémy</string>
-    <string name="issue_tracker_hint">Našli jste chybu? Před jejím nahlášením prosím prohledejte náš systém sledování chyb. Mnoho problémů zde již bylo řešeno a zdokumentováno.</string>
-    <string name="saved_urls">Uložené odkazy</string>
-    <string name="add_new_url">Přidat nový odkaz</string>
-    <string name="add_to">Přidat do %1$s</string>
 </resources>
