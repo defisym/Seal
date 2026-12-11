@@ -2,6 +2,8 @@
 
 import com.android.build.api.variant.FilterConfiguration
 import java.io.FileInputStream
+import java.net.URI
+import java.security.MessageDigest
 import java.util.Properties
 
 plugins {
@@ -14,11 +16,60 @@ plugins {
     alias(libs.plugins.ktfmt.gradle)
 }
 
+abstract class BundleYtDlp : DefaultTask() {
+    @get:Input abstract val version: Property<String>
+    @get:Input abstract val sha256: Property<String>
+    @get:OutputDirectory abstract val resources: DirectoryProperty
+
+    @TaskAction
+    fun download() {
+        val release = version.get()
+        val url = URI("https://github.com/yt-dlp/yt-dlp/releases/download/$release/yt-dlp").toURL()
+        val payload = url.openConnection().apply {
+            connectTimeout = 15_000
+            readTimeout = 30_000
+        }.getInputStream().use { it.readBytes() }
+        val digest = MessageDigest.getInstance("SHA-256").digest(payload)
+        check(digest.joinToString("") { "%02x".format(it) } == sha256.get()) {
+            "Unexpected SHA-256 for yt-dlp $release"
+        }
+        resources.file("raw/seal_ytdlp").get().asFile.apply {
+            parentFile.mkdirs()
+            writeBytes(payload)
+        }
+    }
+}
+
+val bundledYtDlpVersion = "2026.12.06"
+val bundleYtDlp = tasks.register<BundleYtDlp>("bundleYtDlp") {
+    version.set(bundledYtDlpVersion)
+    sha256.set("72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d")
+    resources.set(layout.buildDirectory.dir("generated/sealYtDlp/res"))
+}
+
+androidComponents.onVariants { variant ->
+    variant.sources.res?.addGeneratedSourceDirectory(bundleYtDlp, BundleYtDlp::resources)
+}
+
 val keystorePropertiesFile: File = rootProject.file("keystore.properties")
 
 val splitApks = !project.hasProperty("noSplits")
 
 val abiFilterList = (properties["ABI_FILTERS"] as String).split(';')
+
+val denoRuntimeDir = providers.gradleProperty("denoRuntimeDir").orNull
+if (denoRuntimeDir != null) {
+    require(!splitApks && abiFilterList == listOf("arm64-v8a")) {
+        "The Deno test build requires -PnoSplits -PABI_FILTERS=arm64-v8a"
+    }
+    require(rootProject.file(denoRuntimeDir).resolve("arm64-v8a/libdeno.so").isFile) {
+        "denoRuntimeDir must contain arm64-v8a/libdeno.so"
+    }
+    androidComponents.beforeVariants { variant ->
+        variant.enable = variant.buildType == "debug" &&
+            variant.productFlavors.any { it.second == "generic" }
+    }
+}
 
 val abiCodes = mapOf("armeabi-v7a" to 1, "arm64-v8a" to 2, "x86" to 3, "x86_64" to 4)
 
@@ -27,6 +78,10 @@ val currentVersionCode = currentVersion.code.toInt()
 
 android {
     compileSdk = 35
+
+    if (denoRuntimeDir != null) {
+        sourceSets.getByName("main").jniLibs.srcDir(rootProject.file(denoRuntimeDir))
+    }
 
     if (keystorePropertiesFile.exists()) {
         val keystoreProperties = Properties()
@@ -45,6 +100,8 @@ android {
 
     defaultConfig {
         applicationId = "com.junkfood.seal"
+        buildConfigField("boolean", "BUNDLED_DENO", (denoRuntimeDir != null).toString())
+        buildConfigField("String", "BUNDLED_YT_DLP_VERSION", "\"$bundledYtDlpVersion\"")
         minSdk = 24
         targetSdk = 35
         versionCode = 200_000_150
@@ -108,9 +165,9 @@ android {
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("githubPublish")
             }
-            applicationIdSuffix = ".debug"
-            versionNameSuffix = "-debug"
-            resValue("string", "app_name", "Seal Debug")
+            applicationIdSuffix = if (denoRuntimeDir != null) ".deno" else ".debug"
+            versionNameSuffix = if (denoRuntimeDir != null) "-deno" else "-debug"
+            resValue("string", "app_name", if (denoRuntimeDir != null) "Seal Deno" else "Seal Debug")
         }
     }
 
@@ -139,7 +196,8 @@ android {
     applicationVariants.all {
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-                "Seal-${defaultConfig.versionName}-${name}.apk"
+                if (denoRuntimeDir != null) "Seal-${defaultConfig.versionName}-Deno-arm64.apk"
+                else "Seal-${defaultConfig.versionName}-${name}.apk"
         }
     }
 

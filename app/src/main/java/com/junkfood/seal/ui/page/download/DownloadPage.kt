@@ -60,7 +60,6 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTooltipState
-import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -68,7 +67,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -96,7 +94,6 @@ import com.junkfood.seal.R
 import com.junkfood.seal.download.DownloaderV2
 import com.junkfood.seal.ui.common.HapticFeedback.longPressHapticFeedback
 import com.junkfood.seal.ui.common.HapticFeedback.slightHapticFeedback
-import com.junkfood.seal.ui.common.LocalWindowWidthState
 import com.junkfood.seal.ui.component.ClearButton
 import com.junkfood.seal.ui.component.NavigationBarSpacer
 import com.junkfood.seal.ui.component.OutlinedButtonWithIcon
@@ -106,8 +103,10 @@ import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialog
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel.Action
 import com.junkfood.seal.ui.page.downloadv2.configure.FormatPage
+import com.junkfood.seal.ui.page.downloadv2.configure.PlaylistSelectionPage
 import com.junkfood.seal.ui.theme.PreviewThemeLight
 import com.junkfood.seal.ui.theme.SealTheme
+import com.junkfood.seal.util.findURLsFromString
 import com.junkfood.seal.util.CELLULAR_DOWNLOAD
 import com.junkfood.seal.util.CONFIGURE
 import com.junkfood.seal.util.CUSTOM_COMMAND
@@ -161,18 +160,22 @@ fun DownloadPage(
 
     val clipboardManager = LocalClipboardManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
-    val useDialog = LocalWindowWidthState.current != WindowWidthSizeClass.Compact
     val view = LocalView.current
-    var showDownloadDialog by rememberSaveable { mutableStateOf(false) }
     var showMeteredNetworkDialog by remember { mutableStateOf(false) }
 
-    val checkNetworkOrDownload = {
-        if (!PreferenceUtil.isNetworkAvailableForDownload()) {
-            showMeteredNetworkDialog = true
+    val proceedWithDownload: () -> Unit = {
+        val links = findURLsFromString(viewState.url)
+        if (links.isEmpty()) {
+            ToastUtil.makeToast(R.string.url_empty)
+        } else if (CONFIGURE.getBoolean()) {
+            dialogViewModel.postAction(Action.ShowSheet(links))
         } else {
-            dialogViewModel.postAction(Action.ShowSheet(listOf(viewState.url)))
-            //            downloadViewModel.startDownloadVideo()
+            dialogViewModel.downloadAutomatically(links)
         }
+    }
+    val checkNetworkOrDownload = {
+        if (PreferenceUtil.isNetworkAvailableForDownload()) proceedWithDownload()
+        else showMeteredNetworkDialog = true
     }
 
     val storagePermission =
@@ -199,11 +202,7 @@ fun DownloadPage(
         if (NOTIFICATION.getBoolean() && notificationPermission?.status?.isGranted == false) {
             showNotificationDialog = true
         }
-        if (CONFIGURE.getBoolean()) {
-            showDownloadDialog = true
-        } else {
-            checkPermissionOrDownload()
-        }
+        checkPermissionOrDownload()
     }
 
     if (showNotificationDialog) {
@@ -220,12 +219,12 @@ fun DownloadPage(
         MeteredNetworkDialog(
             onDismissRequest = { showMeteredNetworkDialog = false },
             onAllowOnceConfirm = {
-                homePageViewModel.startDownloadVideo()
+                proceedWithDownload()
                 showMeteredNetworkDialog = false
             },
             onAllowAlwaysConfirm = {
-                homePageViewModel.startDownloadVideo()
                 CELLULAR_DOWNLOAD.updateBoolean(true)
+                proceedWithDownload()
                 showMeteredNetworkDialog = false
             },
         )
@@ -324,15 +323,13 @@ fun DownloadPage(
                     state = selectionState,
                     onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
                 )
-            else -> {}
+            is DownloadDialogViewModel.SelectionState.PlaylistSelection ->
+                PlaylistSelectionPage(
+                    state = selectionState,
+                    onDismissRequest = { dialogViewModel.postAction(Action.Reset) },
+                )
+            DownloadDialogViewModel.SelectionState.Idle -> {}
         }
-        DownloadSettingDialog(
-            useDialog = useDialog,
-            showDialog = showDownloadDialog,
-            onNavigateToCookieGeneratorPage = onNavigateToCookieGeneratorPage,
-            onDownloadConfirm = { checkPermissionOrDownload() },
-            onDismissRequest = { showDownloadDialog = false },
-        )
     }
 }
 

@@ -117,6 +117,10 @@ object FileUtil {
                 }
             }
 
+    fun scanDownloadedFiles(paths: List<String>) {
+        MediaScannerConnection.scanFile(context, paths.toTypedArray(), null, null)
+    }
+
     fun scanDownloadDirectoryToMediaLibrary(downloadDir: String) =
         File(downloadDir)
             .walkTopDown()

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.junkfood.seal.App
+import com.junkfood.seal.BuildConfig
 import com.junkfood.seal.R
 import com.junkfood.seal.ui.common.Route
 import com.junkfood.seal.ui.common.booleanState
@@ -43,7 +44,6 @@ import com.junkfood.seal.util.RESTRICT_FILENAMES
 import com.junkfood.seal.util.UpdateUtil
 import com.junkfood.seal.util.YT_DLP_VERSION
 import com.junkfood.seal.util.makeToast
-import com.yausername.youtubedl_android.YoutubeDL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,8 +96,7 @@ fun TroubleShootingPage(
 
                 var ytdlpVersion by remember {
                     mutableStateOf(
-                        YoutubeDL.getInstance().version(context.applicationContext)
-                            ?: context.getString(R.string.ytdlp_update)
+                        YT_DLP_VERSION.getString().ifEmpty { BuildConfig.BUNDLED_YT_DLP_VERSION }
                     )
                 }
                 PreferenceItem(

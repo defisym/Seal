@@ -15,7 +15,7 @@ import com.junkfood.seal.ui.page.AppEntry
 import com.junkfood.seal.ui.page.downloadv2.configure.DownloadDialogViewModel
 import com.junkfood.seal.ui.theme.SealTheme
 import com.junkfood.seal.util.PreferenceUtil
-import com.junkfood.seal.util.matchUrlFromSharedText
+import com.junkfood.seal.util.sharedLinks
 import com.junkfood.seal.util.setLanguage
 import kotlinx.coroutines.runBlocking
 import org.koin.androidx.viewmodel.ext.android.viewModel
@@ -33,6 +33,7 @@ class MainActivity : AppCompatActivity() {
         }
         enableEdgeToEdge()
 
+        if (savedInstanceState == null) handleShare(intent)
         context = this.baseContext
         setContent {
             KoinContext {
@@ -51,39 +52,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        val url = intent.getSharedURL()
-        if (url != null) {
-            dialogViewModel.postAction(DownloadDialogViewModel.Action.ShowSheet(listOf(url)))
-        }
+        setIntent(intent)
+        handleShare(intent)
     }
 
-    private fun Intent.getSharedURL(): String? {
-        val intent = this
-
-        return when (intent.action) {
-            Intent.ACTION_VIEW -> {
-                intent.dataString
-            }
-
-            Intent.ACTION_SEND -> {
-                intent.getStringExtra(Intent.EXTRA_TEXT)?.let { sharedContent ->
-                    intent.removeExtra(Intent.EXTRA_TEXT)
-                    matchUrlFromSharedText(sharedContent).also { matchedUrl ->
-                        if (sharedUrlCached != matchedUrl) {
-                            sharedUrlCached = matchedUrl
-                        }
-                    }
-                }
-            }
-
-            else -> {
-                null
-            }
+    private fun handleShare(intent: Intent) {
+        val links = intent.sharedLinks()
+        if (links.isNotEmpty()) {
+            dialogViewModel.postAction(DownloadDialogViewModel.Action.ShowSheet(links))
         }
-    }
-
-    companion object {
-        private const val TAG = "MainActivity"
-        private var sharedUrlCached = ""
     }
 }

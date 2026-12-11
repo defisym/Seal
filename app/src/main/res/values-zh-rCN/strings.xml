@@ -228,6 +228,7 @@
     <string name="sdcard_directory">SD 卡目录</string>
     <string name="auto_subtitle">自动生成的字幕</string>
     <string name="auto_subtitle_desc">下载自动生成的字幕</string>
+    <string name="automatic_download_playlist">请在 Seal 中打开此链接，选择「播放列表」，再选择要下载的内容。</string>
     <string name="title_activity_share">一键下载</string>
     <string name="abs_hint">大部分视频平台将音频流与视频流分开传输，你可以同时选取仅音频格式与仅视频格式，将其合并为一个视频。</string>
     <string name="video_title_sample_text">视频标题</string>

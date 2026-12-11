@@ -174,6 +174,14 @@ class DownloadDialogViewModel(private val downloader: DownloaderV2) : ViewModel(
         mSheetStateFlow.update { SheetState.Loading(taskKey = "FetchFormat_$url", job = job) }
     }
 
+    fun downloadAutomatically(urlList: List<String>) {
+        val preferences = DownloadUtil.DownloadPreferences.createFromPreferences()
+        downloadWithPreset(
+            urlList,
+            preferences.copy(extractAudio = false, downloadPlaylist = false, automaticFormat = true),
+        )
+    }
+
     private fun downloadWithPreset(
         urlList: List<String>,
         preferences: DownloadUtil.DownloadPreferences,

@@ -13,6 +13,7 @@ import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.IBinder
+import android.util.AtomicFile
 import androidx.core.content.getSystemService
 import com.google.android.material.color.DynamicColors
 import com.junkfood.seal.download.DownloaderV2
@@ -43,6 +44,7 @@ import com.yausername.aria2c.Aria2c
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import java.io.File
+import java.util.zip.ZipFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,12 +90,7 @@ class App : Application() {
 
         applicationScope.launch((Dispatchers.IO)) {
             try {
-                YoutubeDL.init(this@App)
-                FFmpeg.init(this@App)
-                Aria2c.init(this@App)
-                DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
-                    FileUtil.writeContentToFile(it, getCookiesFile())
-                }
+                downloadEngine()
                 UpdateUtil.deleteOutdatedApk()
             } catch (th: Throwable) {
                 withContext(Dispatchers.Main) { startCrashReportActivity(th) }
@@ -131,33 +128,76 @@ class App : Application() {
         lateinit var connectivityManager: ConnectivityManager
         lateinit var packageInfo: PackageInfo
 
-        var isServiceRunning = false
+        private var downloadEngineReady = false
 
-        private val connection =
-            object : ServiceConnection {
-                override fun onServiceConnected(className: ComponentName, service: IBinder) {
-                    val binder = service as DownloadService.DownloadServiceBinder
-                    isServiceRunning = true
+        @Synchronized
+        internal fun downloadEngine(): YoutubeDL {
+            if (!downloadEngineReady) {
+                val app = context.applicationContext
+                YoutubeDL.init(app)
+                FFmpeg.init(app)
+                Aria2c.init(app)
+                installBundledYtDlp(app)
+                DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
+                    FileUtil.writeContentToFile(it, app.getCookiesFile())
                 }
+                downloadEngineReady = true
+            }
+            return YoutubeDL.getInstance()
+        }
 
-                override fun onServiceDisconnected(arg0: ComponentName) {}
+        private fun installBundledYtDlp(app: Context) {
+            val executable = app.noBackupFilesDir.resolve(YoutubeDL.baseName)
+                .resolve(YoutubeDL.ytdlpDirName)
+                .resolve(YoutubeDL.ytdlpBin)
+            val versionPattern = Regex("""(?m)^__version__ = '([^']+)'""")
+            val installedVersion = runCatching {
+                ZipFile(executable).use { zip ->
+                    val entry = zip.getEntry("yt_dlp/version.py")
+                    entry?.let {
+                        zip.getInputStream(it).bufferedReader().use { reader ->
+                            versionPattern.find(reader.readText())?.groupValues?.get(1)
+                        }
+                    }
+                }
+            }.getOrNull()
+            val bundledVersion = BuildConfig.BUNDLED_YT_DLP_VERSION
+            if (installedVersion != null && installedVersion >= bundledVersion) {
+                PreferenceUtil.encodeString(YT_DLP_VERSION, installedVersion)
+                return
             }
 
-        fun startService() {
-            if (isServiceRunning) return
-            Intent(context.applicationContext, DownloadService::class.java).also { intent ->
-                context.applicationContext.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            val atomicFile = AtomicFile(executable)
+            val output = atomicFile.startWrite()
+            try {
+                app.resources.openRawResource(R.raw.seal_ytdlp).use { it.copyTo(output) }
+                atomicFile.finishWrite(output)
+                PreferenceUtil.encodeString(YT_DLP_VERSION, bundledVersion)
+            } catch (failure: Exception) {
+                atomicFile.failWrite(output)
+                throw failure
             }
         }
 
+        private var isServiceBound = false
+        private val connection = object : ServiceConnection {
+            override fun onServiceConnected(className: ComponentName, service: IBinder) {}
+            override fun onServiceDisconnected(className: ComponentName) {}
+        }
+
+        @Synchronized
+        fun startService() {
+            if (isServiceBound) return
+            val app = context.applicationContext
+            val intent = Intent(app, DownloadService::class.java)
+            isServiceBound = app.bindService(intent, connection, Context.BIND_AUTO_CREATE)
+        }
+
+        @Synchronized
         fun stopService() {
-            if (!isServiceRunning) return
-            try {
-                isServiceRunning = false
-                context.applicationContext.run { unbindService(connection) }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
+            if (!isServiceBound) return
+            isServiceBound = false
+            context.applicationContext.unbindService(connection)
         }
 
         val privateDownloadDir: String
