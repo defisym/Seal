@@ -60,7 +60,7 @@ object UpdateUtil {
                 else -> YoutubeDL.UpdateChannel.STABLE
             }
 
-            YoutubeDL.getInstance().updateYoutubeDL(
+            App.downloadEngine().updateYoutubeDL(
                 appContext = context,
                 updateChannel = channel
             ).also {

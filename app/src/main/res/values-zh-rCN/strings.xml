@@ -407,4 +407,6 @@
     <string name="every_day">每天</string>
     <string name="every_week">每周</string>
     <string name="every_month">每月</string>
+    <string name="automatic_download_playlist">请在 Seal 中打开此链接并启用播放列表下载，以选择条目。</string>
+    <string name="download_file_not_found">下载已结束，但未找到最终文件。</string>
 </resources>

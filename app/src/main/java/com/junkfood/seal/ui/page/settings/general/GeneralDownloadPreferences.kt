@@ -209,7 +209,7 @@ fun GeneralDownloadPreferences(
                 item {
                     var ytdlpVersion by remember {
                         mutableStateOf(
-                            YoutubeDL.getInstance().version(context.applicationContext)
+                            YT_DLP_VERSION.getString().takeIf { it.isNotBlank() }
                                 ?: context.getString(R.string.ytdlp_update)
                         )
                     }

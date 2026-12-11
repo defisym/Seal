@@ -1,13 +1,14 @@
 package com.junkfood.seal.util
 
+import android.os.Build
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteDatabase.OPEN_READONLY
 import android.media.MediaCodecList
-import android.os.Build
 import android.util.Log
 import android.webkit.CookieManager
 import androidx.annotation.CheckResult
 import com.junkfood.seal.App
+import com.junkfood.seal.BuildConfig
 import com.junkfood.seal.App.Companion.audioDownloadDir
 import com.junkfood.seal.App.Companion.context
 import com.junkfood.seal.App.Companion.videoDownloadDir
@@ -25,7 +26,6 @@ import com.junkfood.seal.ui.page.settings.network.Cookie
 import com.junkfood.seal.util.FileUtil.getArchiveFile
 import com.junkfood.seal.util.FileUtil.getConfigFile
 import com.junkfood.seal.util.FileUtil.getCookiesFile
-import com.junkfood.seal.util.FileUtil.getExternalTempDir
 import com.junkfood.seal.util.FileUtil.getFileName
 import com.junkfood.seal.util.FileUtil.getSdcardTempDir
 import com.junkfood.seal.util.FileUtil.moveFilesToSdcard
@@ -42,6 +42,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.util.Locale
+import java.io.File
+import android.media.MediaScannerConnection
 
 
 object DownloadUtil {
@@ -62,11 +64,14 @@ object DownloadUtil {
     private const val TAG = "DownloadUtil"
 
 
+    private const val AUTOMATIC_FORMAT = "bv*+ba/b/bv/ba"
+    private const val FINISHED_FILE_PREFIX = "Seal file: "
+
     const val BASENAME = "%(title).200B"
 
     const val EXTENSION = ".%(ext)s"
 
-    private const val ID = "[%(id)s]"
+    private const val ID = "[%(id).32B]"
 
     private const val CLIP_TIMESTAMP = "%(section_start)d-%(section_end)d"
 
@@ -81,18 +86,27 @@ object DownloadUtil {
 
     private const val OUTPUT_TEMPLATE_SPLIT = "$BASENAME/$OUTPUT_TEMPLATE_DEFAULT"
 
-    private const val PLAYLIST_TITLE_SUBDIRECTORY_PREFIX = "%(playlist)s/"
+    private const val PLAYLIST_TITLE_SUBDIRECTORY_PREFIX = "%(playlist).160B/"
 
     private const val CROP_ARTWORK_COMMAND =
         """--ppa "ffmpeg: -c:v mjpeg -vf crop=\"'if(gt(ih,iw),iw,ih)':'if(gt(iw,ih),ih,iw)'\"""""
 
 
+    private fun newRequest(urls: List<String>): YoutubeDLRequest =
+        YoutubeDLRequest(urls).apply {
+            if (BuildConfig.BUNDLED_DENO) {
+                val executable = File(context.applicationInfo.nativeLibraryDir, "libdeno.so")
+                // Custom arguments follow the QuickJS option injected by the wrapper.
+                addCommands(listOf("--no-js-runtimes", "--js-runtimes", "deno:${executable.absolutePath}"))
+            }
+        }
+
     @CheckResult
     fun getPlaylistOrVideoInfo(
         playlistURL: String, downloadPreferences: DownloadPreferences = DownloadPreferences()
-    ): Result<YoutubeDLInfo> = YoutubeDL.runCatching {
+    ): Result<YoutubeDLInfo> = runCatching {
         ToastUtil.makeToastSuspend(context.getString(R.string.fetching_playlist_info))
-        val request = YoutubeDLRequest(playlistURL)
+        val request = newRequest(listOf(playlistURL))
         with(request) {
 //            addOption("--compat-options", "no-youtube-unavailable-videos")
             addOption("--flat-playlist")
@@ -119,7 +133,7 @@ object DownloadUtil {
                 }
             }
         }
-        execute(request, playlistURL).out.run {
+        App.downloadEngine().execute(request, playlistURL).out.run {
             val playlistInfo = jsonFormat.decodeFromString<PlaylistResult>(this)
             if (playlistInfo.type != "playlist") {
                 jsonFormat.decodeFromString<VideoInfo>(this)
@@ -130,7 +144,7 @@ object DownloadUtil {
 
     @CheckResult
     private fun getVideoInfo(request: YoutubeDLRequest): Result<VideoInfo> = request.runCatching {
-        val response: YoutubeDLResponse = YoutubeDL.getInstance().execute(request, null, null)
+        val response: YoutubeDLResponse = App.downloadEngine().execute(request, null, null)
         jsonFormat.decodeFromString(response.out)
     }
 
@@ -141,13 +155,17 @@ object DownloadUtil {
         preferences: DownloadPreferences = DownloadPreferences()
     ): Result<VideoInfo> {
         with(preferences) {
-            val request = YoutubeDLRequest(url).apply {
+            val request = newRequest(listOf(url)).apply {
                 addOption("-o", BASENAME)
                 if (restrictFilenames) {
                     addOption("--restrict-filenames")
                 }
                 if (extractAudio) {
                     addOption("-x")
+                }
+                if (automaticFormat) {
+                    addOption("-f", AUTOMATIC_FORMAT)
+                    addOption("--flat-playlist")
                 }
                 applyFormatSorter(this@with, toFormatSorter())
                 if (cookies) {
@@ -178,7 +196,12 @@ object DownloadUtil {
                 addOption("--no-playlist")
                 addOption("--socket-timeout", "5")
             }
-            return getVideoInfo(request)
+            return getVideoInfo(request).mapCatching { info ->
+                if (automaticFormat && (info.type == "playlist" || info.type == "multi_video")) {
+                    throw YoutubeDLException(context.getString(R.string.automatic_download_playlist))
+                }
+                info
+            }
         }
     }
 
@@ -234,7 +257,8 @@ object DownloadUtil {
         val supportAv1HardwareDecoding: Boolean = checkIfAv1HardwareAccelerated(),
         val forceIpv4: Boolean = FORCE_IPV4.getBoolean(),
         val mergeAudioStream: Boolean = false,
-        val mergeToMkv: Boolean = (downloadSubtitle && embedSubtitle) || MERGE_OUTPUT_MKV.getBoolean()
+        val mergeToMkv: Boolean = (downloadSubtitle && embedSubtitle) || MERGE_OUTPUT_MKV.getBoolean(),
+        val automaticFormat: Boolean = false
     )
 
     private fun YoutubeDLRequest.enableCookies(userAgentString: String): YoutubeDLRequest =
@@ -324,6 +348,7 @@ object DownloadUtil {
                     addOption("--audio-multistreams")
                 }
             } else {
+                if (automaticFormat) addOption("-f", AUTOMATIC_FORMAT)
                 applyFormatSorter(this, toFormatSorter())
             }
             if (downloadSubtitle) {
@@ -511,6 +536,45 @@ object DownloadUtil {
             )
         }
 
+    private fun YoutubeDLRequest.useWordBoundedTitle(
+        title: String,
+        videoId: String,
+        template: String,
+    ): String {
+        val outputTemplate = when (template) {
+            "%(title).200B [%(id)s]$EXTENSION",
+            "%(title).160B $ID$EXTENSION" -> OUTPUT_TEMPLATE_ID
+            "%(title).160B$EXTENSION" -> OUTPUT_TEMPLATE_DEFAULT
+            else -> template
+        }
+
+        // Leave room for extensions, language tags and intermediate download suffixes.
+        val stemBudget = 220
+        val titleBudget = when (outputTemplate) {
+            OUTPUT_TEMPLATE_ID -> {
+                val idBytes = if (videoId.matches(Regex("[A-Za-z0-9_-]+"))) {
+                    videoId.length.coerceAtMost(32)
+                } else 32
+                stemBudget - idBytes - 3
+            }
+            OUTPUT_TEMPLATE_CLIPS -> stemBudget - 42
+            OUTPUT_TEMPLATE_DEFAULT, OUTPUT_TEMPLATE_SPLIT -> stemBudget
+            else -> return template
+        }
+
+        val boundedTitle = title.truncateFilenameTitle(titleBudget)
+        addOption("--parse-metadata", "%(title)s:(?s)(?P<seal_output_title>.*)")
+        addCommands(
+            listOf(
+                "--replace-in-metadata",
+                "seal_output_title",
+                "(?s)^.*$",
+                boundedTitle.replace("\\", "\\\\"),
+            )
+        )
+        return outputTemplate.replace(BASENAME, "%(seal_output_title).${titleBudget}B")
+    }
+
     @CheckResult
     fun downloadVideo(
         videoInfo: VideoInfo? = null,
@@ -530,12 +594,15 @@ object DownloadUtil {
                     )
                 )
             }
-            val request = YoutubeDLRequest(url)
+            val request = newRequest(listOf(url))
             val pathBuilder = StringBuilder()
             val outputBuilder = StringBuilder()
 
-            request.apply {
+            val response = request.apply {
                 addOption("--no-mtime")
+                addOption("--no-simulate")
+                addOption("--progress")
+                addOption("--print", "after_move:$FINISHED_FILE_PREFIX%(filepath)j")
 //                addOption("-v")
                 if (cookies) {
                     enableCookies(userAgentString)
@@ -622,12 +689,9 @@ object DownloadUtil {
                 if (newTitle.isNotEmpty()) {
                     addCommands(listOf("--replace-in-metadata", "title", ".+", newTitle))
                 }
-                if (Build.VERSION.SDK_INT > 23 && !sdcard) addOption(
-                    "-P", "temp:" + getExternalTempDir()
-                )
-
+                // Keep partial downloads in the destination filesystem so finalization
+                // does not depend on moving a finished file out of a shared tmp folder.
                 if (splitByChapter) {
-                    addOption("-o", OUTPUT_TEMPLATE_CHAPTERS)
                     addOption("--split-chapters")
                 }
 
@@ -640,13 +704,26 @@ object DownloadUtil {
                         OUTPUT_TEMPLATE_CLIPS
                     }
 
-                addOption("-o", outputBuilder.append(output).toString())
+                val boundedOutput = useWordBoundedTitle(newTitle.ifEmpty { videoInfo.title }, videoInfo.id, output)
+                if (splitByChapter) {
+                    val directory = boundedOutput.substringBefore('/')
+                    addOption("-o", OUTPUT_TEMPLATE_CHAPTERS.replace("chapter:$BASENAME/", "chapter:$directory/"))
+                }
+                addOption("-o", outputBuilder.append(boundedOutput).toString())
 
                 for (s in request.buildCommand()) Log.d(TAG, s)
             }.runCatching {
-                YoutubeDL.getInstance().execute(
-                    request = this, processId = taskId, callback = progressCallback
-                )
+                val engine = App.downloadEngine()
+                try {
+                    engine.execute(request = this, processId = taskId, callback = progressCallback)
+                } catch (failure: YoutubeDLException) {
+                    val message = failure.message.orEmpty()
+                    if (!message.contains("File name too long", ignoreCase = true) &&
+                        !message.contains("Errno 36")
+                    ) throw failure
+                    addOption("--trim-filenames", 56)
+                    engine.execute(request = this, processId = taskId, callback = progressCallback)
+                }
             }.onFailure { th ->
                 return if (sponsorBlock && th.message?.contains("Unable to communicate with SponsorBlock API") == true) {
                     th.printStackTrace()
@@ -657,12 +734,24 @@ object DownloadUtil {
                         sdcardUri = sdcardUri
                     )
                 } else Result.failure(th)
+            }.getOrThrow()
+            val downloadedFiles = response.out.lineSequence()
+                .filter { it.startsWith(FINISHED_FILE_PREFIX) }
+                .mapNotNull { line ->
+                    runCatching { jsonFormat.decodeFromString<String>(line.removePrefix(FINISHED_FILE_PREFIX)) }.getOrNull()
+                }
+                .filter { File(it).isFile }
+                .distinct()
+                .toList()
+            if (!sdcard && downloadedFiles.isEmpty() && !splitByChapter) {
+                return Result.failure(YoutubeDLException(context.getString(R.string.download_file_not_found)))
             }
             return onFinishDownloading(
                 preferences = this,
                 videoInfo = videoInfo,
                 downloadPath = pathBuilder.toString(),
-                sdcardUri = sdcardUri
+                sdcardUri = sdcardUri,
+                downloadedFiles = downloadedFiles
             )
         }
     }
@@ -671,9 +760,12 @@ object DownloadUtil {
         preferences: DownloadPreferences,
         videoInfo: VideoInfo,
         downloadPath: String,
-        sdcardUri: String
+        sdcardUri: String,
+        downloadedFiles: List<String> = emptyList()
     ): Result<List<String>> = preferences.run {
-        val fileName = preferences.newTitle.ifEmpty {
+        val fileName = if (splitByChapter && downloadedFiles.isNotEmpty()) {
+            File(downloadedFiles.first()).parentFile?.name.orEmpty()
+        } else preferences.newTitle.ifEmpty {
             videoInfo.filename ?: videoInfo.requestedDownloads?.firstOrNull()?.filename
             ?: videoInfo.title
         }
@@ -692,10 +784,17 @@ object DownloadUtil {
                 }
             }
         } else {
-            FileUtil.scanFileToMediaLibraryPostDownload(
-                title = fileName, downloadDir = downloadPath
-            ).run {
-                if (privateMode) Result.success(emptyList())
+            val files = if (downloadedFiles.isEmpty() || splitByChapter) {
+                FileUtil.scanFileToMediaLibraryPostDownload(
+                    title = fileName, downloadDir = downloadPath
+                )
+            } else {
+                MediaScannerConnection.scanFile(context, downloadedFiles.toTypedArray(), null, null)
+                downloadedFiles
+            }
+            files.run {
+                if (isEmpty()) Result.failure(YoutubeDLException(context.getString(R.string.download_file_not_found)))
+                else if (privateMode) Result.success(emptyList())
                 else Result.success(
                     if (splitByChapter) {
                         insertSplitChapterIntoHistory(videoInfo, this)
@@ -718,7 +817,7 @@ object DownloadUtil {
             val urlList = url.split(Regex("[\n ]")).filter { it.isNotBlank() }
 
             ToastUtil.makeToastSuspend(context.getString(R.string.start_execute))
-            val request = YoutubeDLRequest(urlList).apply {
+            val request = newRequest(urlList).apply {
                 commandDirectory.takeIf { it.isNotEmpty() }?.let {
                     addOption("-P", it)
                 }
@@ -734,7 +833,7 @@ object DownloadUtil {
                 }
                 addOption(
                     "--config-locations", FileUtil.writeContentToFile(
-                        template.template, context.getConfigFile()
+                        "-o '$OUTPUT_TEMPLATE_ID'\n${template.template}", context.getConfigFile()
                     ).absolutePath
                 )
                 if (cookies) {
@@ -747,7 +846,7 @@ object DownloadUtil {
                 onTaskStarted(template, url)
             }
             runCatching {
-                val response = YoutubeDL.getInstance().execute(
+                val response = App.downloadEngine().execute(
                     request = request, processId = taskId
                 ) { progress, _, text ->
                     NotificationUtil.makeNotificationForCustomCommand(

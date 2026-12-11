@@ -43,6 +43,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.zip.ZipFile
+import android.util.AtomicFile
 
 @HiltAndroidApp
 class App : Application() {
@@ -63,12 +65,7 @@ class App : Application() {
 
         applicationScope.launch((Dispatchers.IO)) {
             try {
-                YoutubeDL.init(this@App)
-                FFmpeg.init(this@App)
-                Aria2c.init(this@App)
-                DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
-                    FileUtil.writeContentToFile(it, getCookiesFile())
-                }
+                downloadEngine()
                 UpdateUtil.deleteOutdatedApk()
             } catch (th: Throwable) {
                 withContext(Dispatchers.Main) {
@@ -104,6 +101,58 @@ class App : Application() {
     }
 
     companion object {
+        private var downloadEngineReady = false
+
+        @Synchronized
+        internal fun downloadEngine(): YoutubeDL {
+            if (!downloadEngineReady) {
+                val app = context.applicationContext
+                YoutubeDL.init(app)
+                FFmpeg.init(app)
+                Aria2c.init(app)
+                installBundledYtDlp(app)
+                DownloadUtil.getCookiesContentFromDatabase().getOrNull()?.let {
+                    FileUtil.writeContentToFile(it, app.getCookiesFile())
+                }
+                downloadEngineReady = true
+            }
+            return YoutubeDL.getInstance()
+        }
+
+        private fun installBundledYtDlp(app: Context) {
+            val executable = app.noBackupFilesDir.resolve(YoutubeDL.baseName)
+                .resolve(YoutubeDL.ytdlpDirName)
+                .resolve(YoutubeDL.ytdlpBin)
+            val versionPattern = Regex("""(?m)^__version__ = '([^']+)'""")
+            val installedVersion = runCatching {
+                ZipFile(executable).use { zip ->
+                    val entry = zip.getEntry("yt_dlp/version.py")
+                    entry?.let {
+                        zip.getInputStream(it).bufferedReader().use { reader ->
+                            versionPattern.find(reader.readText())?.groupValues?.get(1)
+                        }
+                    }
+                }
+            }.getOrNull()
+            val bundledVersion = BuildConfig.BUNDLED_YT_DLP_VERSION
+            if (installedVersion != null && installedVersion >= bundledVersion) {
+                PreferenceUtil.encodeString(YT_DLP_VERSION, installedVersion)
+                return
+            }
+
+            val atomicFile = AtomicFile(executable)
+            val output = atomicFile.startWrite()
+            try {
+                app.resources.openRawResource(R.raw.seal_ytdlp).use { it.copyTo(output) }
+                atomicFile.finishWrite(output)
+                PreferenceUtil.encodeString(YT_DLP_VERSION, bundledVersion)
+            } catch (failure: Exception) {
+                atomicFile.failWrite(output)
+                throw failure
+            }
+        }
+
+
         lateinit var clipboard: ClipboardManager
         lateinit var videoDownloadDir: String
         lateinit var audioDownloadDir: String

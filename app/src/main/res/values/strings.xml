@@ -455,4 +455,6 @@
         <item quantity="one">%d item</item>
         <item quantity="other">%d items</item>
     </plurals>
+    <string name="automatic_download_playlist">Open this link in Seal and enable playlist download to choose items.</string>
+    <string name="download_file_not_found">The download finished but the final file was not found.</string>
 </resources>

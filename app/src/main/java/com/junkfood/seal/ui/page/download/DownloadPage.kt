@@ -163,7 +163,7 @@ fun DownloadPage(
         if (!PreferenceUtil.isNetworkAvailableForDownload()) {
             showMeteredNetworkDialog = true
         } else {
-            downloadViewModel.startDownloadVideo()
+            downloadViewModel.startDownloadVideo(automatic = !CONFIGURE.getBoolean())
         }
     }
 
@@ -212,11 +212,11 @@ fun DownloadPage(
         MeteredNetworkDialog(
             onDismissRequest = { showMeteredNetworkDialog = false },
             onAllowOnceConfirm = {
-                downloadViewModel.startDownloadVideo()
+                downloadViewModel.startDownloadVideo(automatic = !CONFIGURE.getBoolean())
                 showMeteredNetworkDialog = false
             },
             onAllowAlwaysConfirm = {
-                downloadViewModel.startDownloadVideo()
+                downloadViewModel.startDownloadVideo(automatic = !CONFIGURE.getBoolean())
                 CELLULAR_DOWNLOAD.updateBoolean(true)
                 showMeteredNetworkDialog = false
             })

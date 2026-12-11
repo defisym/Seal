@@ -54,10 +54,10 @@ class DownloadViewModel @Inject constructor() : ViewModel() {
             )
         }
 
-    fun startDownloadVideo() {
+    fun startDownloadVideo(automatic: Boolean = false) {
         val url = viewStateFlow.value.url
         Downloader.clearErrorState()
-        if (CUSTOM_COMMAND.getBoolean()) {
+        if (!automatic && CUSTOM_COMMAND.getBoolean()) {
             applicationScope.launch(Dispatchers.IO) { DownloadUtil.executeCommandInBackground(url) }
             return
         }
@@ -65,6 +65,13 @@ class DownloadViewModel @Inject constructor() : ViewModel() {
             return
         if (url.isBlank()) {
             ToastUtil.makeToast(context.getString(R.string.url_empty))
+            return
+        }
+        if (automatic) {
+            val preferences = DownloadUtil.DownloadPreferences(
+                extractAudio = false, downloadPlaylist = false, automaticFormat = true
+            )
+            Downloader.getInfoAndDownload(url, preferences)
             return
         }
         if (PLAYLIST.getBoolean()) {

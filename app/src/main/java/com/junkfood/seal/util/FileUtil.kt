@@ -120,7 +120,8 @@ object FileUtil {
     fun scanFileToMediaLibraryPostDownload(title: String, downloadDir: String): List<String> =
         File(downloadDir)
             .walkTopDown()
-            .filter { it.isFile && it.absolutePath.contains(title) }
+            .onEnter { it != File(downloadDir, "tmp") }
+            .filter { it.isFile && !it.name.endsWith(".part") && it.absolutePath.contains(title) }
             .map { it.absolutePath }
             .toMutableList()
             .apply {
