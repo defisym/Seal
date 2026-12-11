@@ -66,8 +66,7 @@ if (denoRuntimeDir != null) {
         "denoRuntimeDir must contain arm64-v8a/libdeno.so"
     }
     androidComponents.beforeVariants { variant ->
-        variant.enable = variant.buildType == "debug" &&
-            variant.productFlavors.any { it.second == "generic" }
+        variant.enable = variant.productFlavors.any { it.second == "generic" }
     }
 }
 
@@ -151,6 +150,11 @@ android {
 
     buildTypes {
         release {
+            if (denoRuntimeDir != null) {
+                applicationIdSuffix = ".deno.release"
+                versionNameSuffix = "-deno"
+                resValue("string", "app_name", "Seal Deno")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -196,7 +200,9 @@ android {
     applicationVariants.all {
         outputs.all {
             (this as com.android.build.gradle.internal.api.BaseVariantOutputImpl).outputFileName =
-                if (denoRuntimeDir != null) "Seal-${defaultConfig.versionName}-Deno-arm64.apk"
+                if (denoRuntimeDir != null && buildType.name == "release")
+                    "Seal-${defaultConfig.versionName}-Deno-arm64-unsigned.apk"
+                else if (denoRuntimeDir != null) "Seal-${defaultConfig.versionName}-Deno-arm64.apk"
                 else "Seal-${defaultConfig.versionName}-${name}.apk"
         }
     }

@@ -1,0 +1,95 @@
+name: Seal Deno ARM64 Release
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/seal-deno-release.yml
+
+permissions:
+  contents: write
+
+concurrency:
+  group: seal-deno-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Initialize or validate the Seal signing key
+        env:
+          SEAL_SIGNING_PASSWORD: ${{ secrets.SEAL_SIGNING_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${SEAL_SIGNING_PASSWORD:?Configure the SEAL_SIGNING_PASSWORD repository secret}"
+          umask 077
+          store=signing/seal-release.p12
+          if [[ ! -f "$store" ]]; then
+            keytool -genkeypair -keystore "$store" -storetype PKCS12 \
+              -storepass:env SEAL_SIGNING_PASSWORD -keypass:env SEAL_SIGNING_PASSWORD \
+              -alias seal-release -keyalg RSA -keysize 3072 -validity 10000 \
+              -dname 'CN=Seal Release'
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -- "$store"
+            git commit -m 'Add Seal password-protected release keystore'
+            git push origin HEAD:main
+          fi
+          keytool -exportcert -keystore "$store" -alias seal-release \
+            -storepass:env SEAL_SIGNING_PASSWORD -file "$RUNNER_TEMP/seal-release.cer"
+
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Prepare ARM64 Deno
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y patchelf
+          .github/scripts/prepare-deno-arm64.sh "$RUNNER_TEMP/seal-deno"
+
+      - name: Build the Release APK
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          ./gradlew :app:assembleGenericRelease -PnoSplits -PABI_FILTERS=arm64-v8a \
+            "-PdenoRuntimeDir=$RUNNER_TEMP/seal-deno"
+
+      - name: Sign and verify the APK
+        env:
+          SEAL_SIGNING_PASSWORD: ${{ secrets.SEAL_SIGNING_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          signer="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          mkdir -p dist
+          unsigned=(app/build/outputs/apk/generic/release/*-Deno-arm64-unsigned.apk)
+          [[ ${#unsigned[@]} -eq 1 && -f "${unsigned[0]}" ]]
+          name="$(basename "${unsigned[0]}" -unsigned.apk)"
+          apk="dist/$name-release.apk"
+          "$signer" sign --ks signing/seal-release.p12 --ks-key-alias seal-release \
+            --ks-pass env:SEAL_SIGNING_PASSWORD --key-pass env:SEAL_SIGNING_PASSWORD \
+            --out "$apk" "${unsigned[0]}"
+          "$signer" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/seal-signature.txt"
+          certificate_sha="$(sha256sum "$RUNNER_TEMP/seal-release.cer" | cut -d' ' -f1)"
+          grep -Fx "Signer #1 certificate SHA-256 digest: $certificate_sha" "$RUNNER_TEMP/seal-signature.txt"
+          rm -f "$apk.idsig"
+          (cd dist && sha256sum "$name-release.apk" > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Seal-Deno-arm64-release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 20
