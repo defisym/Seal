@@ -51,7 +51,6 @@ jobs:
           keytool -exportcert -keystore "$store" -alias seal-release \
             -storepass:env SEAL_SIGNING_PASSWORD -file "$RUNNER_TEMP/seal-release.cer"
 
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Prepare ARM64 Deno
@@ -62,7 +61,10 @@ jobs:
 
       - name: Build the Release APK
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          if [[ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ||
+                ! -x "$ANDROID_HOME/build-tools/35.0.0/apksigner" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
+          fi
           ./gradlew :app:assembleGenericRelease -PnoSplits -PABI_FILTERS=arm64-v8a \
             "-PdenoRuntimeDir=$RUNNER_TEMP/seal-deno"
 
